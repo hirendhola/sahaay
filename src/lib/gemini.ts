@@ -166,7 +166,8 @@ export interface DigestStats {
  */
 export async function digest(
   messages: NarrateMessage[],
-  stats: DigestStats
+  stats: DigestStats,
+  styleHint = ""
 ): Promise<string> {
   if (messages.length === 0) {
     return "You're all caught up. There's no new activity in the channels I can see.";
@@ -193,8 +194,9 @@ export async function digest(
     "- End with a '**Decisions**' line and an '**Action items**' line (write 'None " +
     "noted' if there are none).\n\n" +
     "Use ONLY the messages below. Do not invent anything. Do not use markdown headers " +
-    "or '-'/'*' bullets — only '• '.\n\n" +
-    "MESSAGES:\n" +
+    "or '-'/'*' bullets — only '• '.\n" +
+    (styleHint ? `\nReader preferences (follow these): ${styleHint}\n` : "") +
+    "\nMESSAGES:\n" +
     transcript;
 
   return generate([{ text: prompt }]);

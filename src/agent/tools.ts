@@ -149,7 +149,7 @@ export const tools: Tool[] = [
       parameters: { type: Type.OBJECT, properties: {} },
     },
     execute: async (_args, ctx) => {
-      const digest = await buildDigest(ctx.client);
+      const digest = await buildDigest(ctx.client, ctx.userId);
       return { digest };
     },
   },

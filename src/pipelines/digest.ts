@@ -2,11 +2,14 @@ import type { WebClient } from "@slack/web-api";
 import { gatherFromAllChannels } from "../lib/slackSearch.js";
 import { digest } from "../lib/gemini.js";
 import { digestBlock } from "../blocks/replies.js";
+import { styleInstruction } from "../lib/memory.js";
 
-/** Build the catch-up text across all channels Sahaay can see. */
-export async function buildDigest(client: WebClient): Promise<string> {
+/** Build the catch-up text across all channels Sahaay can see, honoring the
+ *  recipient's saved preferences (language, brevity, format) when given. */
+export async function buildDigest(client: WebClient, userId?: string): Promise<string> {
   const { messages, stats } = await gatherFromAllChannels(client);
-  return digest(messages, stats);
+  const styleHint = userId ? styleInstruction(userId) : "";
+  return digest(messages, stats, styleHint);
 }
 
 /**
@@ -14,7 +17,7 @@ export async function buildDigest(client: WebClient): Promise<string> {
  * job (and available for on-demand delivery to a DM).
  */
 export async function runDigest(client: WebClient, userId: string): Promise<void> {
-  const body = await buildDigest(client);
+  const body = await buildDigest(client, userId);
 
   // Open (or reuse) a DM with the user, then post there.
   const im = await client.conversations.open({ users: userId });

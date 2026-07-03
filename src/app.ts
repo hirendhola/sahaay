@@ -6,6 +6,7 @@ import { registerFileShared } from "./listeners/fileShared.js";
 import { registerMentions } from "./listeners/mentions.js";
 import { runDigest } from "./pipelines/digest.js";
 import { startScheduler } from "./lib/scheduler.js";
+import { getPreferences } from "./lib/memory.js";
 
 function requireEnv(name: string): string {
   const v = process.env[name];
@@ -50,31 +51,35 @@ function startDigestScheduler(): void {
     .filter(Boolean);
   if (users.length === 0) return;
 
-  const hour = Number(process.env.SAHAAY_DIGEST_HOUR ?? 9);
-  console.log(`[digest] scheduler on for ${users.length} user(s) at ${hour}:00 local.`);
+  const defaultHour = Number(process.env.SAHAAY_DIGEST_HOUR ?? 9);
+  console.log(
+    `[digest] scheduler on for ${users.length} user(s), default ${defaultHour}:00 (per-user override honored).`
+  );
 
-  const deliver = async () => {
-    for (const u of users) {
-      try {
-        await runDigest(app.client, u);
-        console.log(`[digest] delivered to ${u}`);
-      } catch (e) {
-        console.error(`[digest] failed for ${u}: ${(e as Error).message}`);
-      }
+  const deliverOne = async (u: string) => {
+    try {
+      await runDigest(app.client, u);
+      console.log(`[digest] delivered to ${u}`);
+    } catch (e) {
+      console.error(`[digest] failed for ${u}: ${(e as Error).message}`);
     }
   };
 
   if (process.env.SAHAAY_DIGEST_ONSTART === "1") {
-    setTimeout(deliver, 8000);
+    setTimeout(() => users.forEach((u) => void deliverOne(u)), 8000);
   }
 
-  let lastRunDay = -1;
+  // Each user fires at their own saved digestHour (else the env default).
+  const lastRunDay = new Map<string, number>();
   setInterval(
     () => {
       const now = new Date();
-      if (now.getHours() === hour && now.getDate() !== lastRunDay) {
-        lastRunDay = now.getDate();
-        void deliver();
+      for (const u of users) {
+        const hour = getPreferences(u).digestHour ?? defaultHour;
+        if (now.getHours() === hour && lastRunDay.get(u) !== now.getDate()) {
+          lastRunDay.set(u, now.getDate());
+          void deliverOne(u);
+        }
       }
     },
     5 * 60 * 1000

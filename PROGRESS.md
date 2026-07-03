@@ -56,6 +56,21 @@ Overall: ▓▓▓▓▓▓▓▓░░ 82%
 - VERIFIED cross-process: wrote a reminder in one process, a fresh process loaded
   it back from disk. ✅ DoD met (reminder fires + now durable).
 
+## PLAN.md Phase C — DONE ✅ (memory & personal accessibility profiles)
+- `lib/memory.ts` now persists prefs via the store (`data/state.json`). Added
+  `styleInstruction()` (imperative output-shaping) alongside `describePrefs()`.
+- Prefs injected into: agent system prompt (name/language/verbosity/format), the
+  digest (buildDigest(client, userId) → styleHint), and the per-user digest hour
+  (each SAHAAY_DIGEST_USERS entry fires at their own digestHour, else env default).
+- catch_me_up tool passes ctx.userId so on-demand digests honor prefs too.
+- VERIFIED: agent set name=Hiren + verbosity=brief (persisted to state.json); a
+  FRESH process loaded the profile and the system prompt shaped the answer. ✅
+  DoD met (remembers name, answers briefly, survives restart).
+
+## Agent tools now supported by real persistence
+remember_preference / get_preferences (Phase C) + schedule_reminder (Phase B)
+are now durable. Try: "Call me Hiren, answer in Hindi, and keep it brief."
+
 ## What just happened
 - Scaffolded the full project: Bolt v4 (Socket Mode) + Gemini via @google/genai + p-queue.
 - All pipelines written: alt-text, transcribe, simplify, narrate. Full listener wiring (file_shared, app_mention, Assistant surface).
