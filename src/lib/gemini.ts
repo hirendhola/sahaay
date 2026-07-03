@@ -1,0 +1,142 @@
+import { GoogleGenAI } from "@google/genai";
+
+const apiKey = process.env.GEMINI_API_KEY;
+if (!apiKey) {
+  console.error("[gemini] GEMINI_API_KEY missing in environment.");
+}
+
+const ai = new GoogleGenAI({ apiKey: apiKey ?? "" });
+
+// Per build spec. Fallback used automatically if the primary is rate-limited/unavailable.
+const PRIMARY_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash";
+const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.1-flash-lite";
+
+const CALL_TIMEOUT_MS = 30_000;
+
+type Part =
+  | { text: string }
+  | { inlineData: { data: string; mimeType: string } };
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`Gemini call timed out after ${ms}ms`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      }
+    );
+  });
+}
+
+/** Run generateContent with the primary model, falling back on error. Returns response text. */
+async function generate(parts: Part[]): Promise<string> {
+  const contents = [{ role: "user", parts }];
+  const models = [PRIMARY_MODEL, FALLBACK_MODEL];
+  let lastErr: unknown;
+
+  for (const model of models) {
+    try {
+      const res = await withTimeout(
+        ai.models.generateContent({ model, contents }),
+        CALL_TIMEOUT_MS
+      );
+      const text = res.text?.trim();
+      if (text) return text;
+      lastErr = new Error(`Empty response from ${model}`);
+    } catch (e) {
+      lastErr = e;
+      console.warn(`[gemini] model ${model} failed: ${(e as Error).message}`);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Gemini generation failed");
+}
+
+/** Describe an image for a screen-reader user. */
+export async function describeImage(base64: string, mimeType: string): Promise<string> {
+  const prompt =
+    "Describe this image for a blind professional using a screen reader. " +
+    "One to three sentences. Lead with the image type (chart/photo/screenshot/diagram). " +
+    "Include all text visible in the image. State data trends in numbers if it is a chart. " +
+    "No preamble, no 'This image shows'.";
+  return generate([{ text: prompt }, { inlineData: { data: base64, mimeType } }]);
+}
+
+export interface Transcription {
+  transcript: string;
+  summary: string;
+}
+
+/** Transcribe audio/video and produce a one-line summary. */
+export async function transcribeAudio(base64: string, mimeType: string): Promise<Transcription> {
+  const prompt =
+    "Transcribe this audio verbatim. Then on a new line after 'SUMMARY:', " +
+    "give a one-sentence summary.";
+  const raw = await generate([{ text: prompt }, { inlineData: { data: base64, mimeType } }]);
+
+  const idx = raw.indexOf("SUMMARY:");
+  if (idx === -1) {
+    return { transcript: raw.trim(), summary: "" };
+  }
+  const transcript = raw.slice(0, idx).trim();
+  const summary = raw.slice(idx + "SUMMARY:".length).trim();
+  return { transcript, summary };
+}
+
+/** Summarize / simplify text in a given style. */
+export async function summarize(
+  text: string,
+  style: "simplify" | "digest" = "simplify"
+): Promise<string> {
+  const prompt =
+    style === "simplify"
+      ? "Rewrite the following Slack thread as a plain-language digest for someone who wants " +
+        "the gist quickly. Use short sentences and simple words. Start with a one-line summary, " +
+        "then bullet the key points and any decisions or action items. No jargon, no preamble.\n\n"
+      : "Summarize the following Slack messages clearly and concisely for a screen-reader user. " +
+        "Short sentences, no preamble.\n\n";
+  return generate([{ text: prompt + text }]);
+}
+
+export interface NarrateMessage {
+  user: string;
+  text: string;
+  time?: string;
+}
+
+/** Build a screen-reader-friendly narrative from real Slack messages. */
+export async function narrate(
+  messages: NarrateMessage[],
+  question: string,
+  channelName?: string
+): Promise<string> {
+  if (messages.length === 0) {
+    return `I couldn't find any recent messages${
+      channelName ? ` in #${channelName}` : ""
+    } to summarize.`;
+  }
+
+  const transcript = messages
+    .map((m) => `${m.user}${m.time ? ` [${m.time}]` : ""}: ${m.text}`)
+    .join("\n");
+
+  const prompt =
+    "You are Sahaay, an accessibility assistant. A user asked: \"" +
+    question +
+    "\"\n\n" +
+    "Using ONLY the Slack messages below, answer in a clear, screen-reader-friendly narrative. " +
+    "Structure it as:\n" +
+    `Here's what happened${channelName ? ` in #${channelName}` : ""}:\n` +
+    "1) ... 2) ... 3) ... (the key discussion points, in plain language)\n" +
+    "Decisions: (any decisions made, or 'None noted')\n" +
+    "Action items: (any tasks or follow-ups, or 'None noted')\n\n" +
+    "Do not invent anything not in the messages. Keep it concise.\n\n" +
+    "MESSAGES:\n" +
+    transcript;
+
+  return generate([{ text: prompt }]);
+}

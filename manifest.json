@@ -1,0 +1,57 @@
+{
+  "display_information": {
+    "name": "Sahaay",
+    "description": "Accessibility agent: auto alt-text, transcription, narration, and plain-language simplify.",
+    "background_color": "#1a1d29",
+    "long_description": "Sahaay makes any Slack workspace fully usable for blind, low-vision, and deaf employees. It auto-generates alt-text for images, transcribes audio and video clips, narrates what you missed in a channel, and simplifies long threads into plain language — all posted directly in-thread for screen-reader users."
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Sahaay",
+      "always_online": true
+    },
+    "assistant_view": {
+      "assistant_description": "Ask what you missed in a channel, or get plain-language summaries.",
+      "suggested_prompts": []
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "assistant:write",
+        "chat:write",
+        "files:read",
+        "channels:history",
+        "channels:read",
+        "groups:history",
+        "groups:read",
+        "im:history",
+        "im:read",
+        "im:write",
+        "mpim:history",
+        "app_mentions:read",
+        "reactions:write",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "bot_events": [
+        "file_shared",
+        "message.channels",
+        "message.groups",
+        "message.im",
+        "app_mention",
+        "assistant_thread_started",
+        "assistant_thread_context_changed"
+      ]
+    },
+    "interactivity": {
+      "is_enabled": true
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false
+  }
+}
