@@ -3,6 +3,7 @@ import { transcribeAudio } from "../lib/gemini.js";
 import { downloadSlackFile, toBase64, FileTooLargeError } from "../lib/slackFiles.js";
 import { react, removeReaction } from "../lib/reactions.js";
 import { transcriptBlock, errorBlock } from "../blocks/replies.js";
+import { bumpStats } from "../lib/store.js";
 import type { SlackFile } from "./types.js";
 
 export async function runTranscribe(
@@ -25,6 +26,13 @@ export async function runTranscribe(
       text: `Transcript: ${transcript}`,
       blocks: transcriptBlock(transcript, summary),
     });
+
+    // Listening time returned: use the clip's real duration if Slack provides it,
+    // otherwise estimate from the transcript (~2.5 spoken words/second).
+    const durationMs = (file as any).duration_ms as number | undefined;
+    const words = transcript.split(/\s+/).filter(Boolean).length;
+    const seconds = durationMs ? Math.round(durationMs / 1000) : Math.round(words / 2.5);
+    bumpStats(channel, { clipsTranscribed: 1, listeningSeconds: seconds });
 
     await removeReaction(client, channel, ts, "eyes");
     await react(client, channel, ts, "white_check_mark");

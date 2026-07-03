@@ -2,6 +2,7 @@ import type { WebClient } from "@slack/web-api";
 import { summarize } from "../lib/gemini.js";
 import { react, removeReaction } from "../lib/reactions.js";
 import { simplifyBlock, errorBlock } from "../blocks/replies.js";
+import { bumpStats } from "../lib/store.js";
 
 /**
  * Fetch a thread and post a plain-language digest in-thread.
@@ -45,6 +46,7 @@ export async function runSimplify(
       blocks: simplifyBlock(digest),
     });
 
+    bumpStats(channel, { threadsSimplified: 1 });
     await removeReaction(client, channel, rootTs, "eyes");
     await react(client, channel, rootTs, "white_check_mark");
   } catch (e) {

@@ -20,15 +20,30 @@ export interface Prefs {
   digestHour?: number;
 }
 
+export interface ChannelStats {
+  imagesDescribed: number;
+  clipsTranscribed: number;
+  threadsSimplified: number;
+  listeningSeconds: number;
+}
+
+const emptyStats = (): ChannelStats => ({
+  imagesDescribed: 0,
+  clipsTranscribed: 0,
+  threadsSimplified: 0,
+  listeningSeconds: 0,
+});
+
 interface State {
   reminders: Reminder[];
   prefs: Record<string, Prefs>;
+  stats: Record<string, ChannelStats>;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const STATE_FILE = path.join(DATA_DIR, "state.json");
 
-let state: State = { reminders: [], prefs: {} };
+let state: State = { reminders: [], prefs: {}, stats: {} };
 let loaded = false;
 
 function load(): void {
@@ -40,14 +55,15 @@ function load(): void {
       state = {
         reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
         prefs: parsed.prefs && typeof parsed.prefs === "object" ? parsed.prefs : {},
+        stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
       };
       console.log(
-        `[store] loaded ${state.reminders.length} reminder(s), ${Object.keys(state.prefs).length} profile(s)`
+        `[store] loaded ${state.reminders.length} reminder(s), ${Object.keys(state.prefs).length} profile(s), ${Object.keys(state.stats).length} channel stat(s)`
       );
     }
   } catch (e) {
     console.warn(`[store] load failed, starting fresh: ${(e as Error).message}`);
-    state = { reminders: [], prefs: {} };
+    state = { reminders: [], prefs: {}, stats: {} };
   }
 }
 
@@ -92,5 +108,24 @@ export function getPrefs(userId: string): Prefs {
 export function setPrefs(userId: string, prefs: Prefs): void {
   load();
   state.prefs[userId] = prefs;
+  save();
+}
+
+// --- Accessibility stats (per channel) ---
+
+export function getStats(channelId: string): ChannelStats {
+  load();
+  return { ...emptyStats(), ...state.stats[channelId] };
+}
+
+/** Add to a channel's accessibility counters. */
+export function bumpStats(channelId: string, patch: Partial<ChannelStats>): void {
+  load();
+  const cur = { ...emptyStats(), ...state.stats[channelId] };
+  cur.imagesDescribed += patch.imagesDescribed ?? 0;
+  cur.clipsTranscribed += patch.clipsTranscribed ?? 0;
+  cur.threadsSimplified += patch.threadsSimplified ?? 0;
+  cur.listeningSeconds += patch.listeningSeconds ?? 0;
+  state.stats[channelId] = cur;
   save();
 }

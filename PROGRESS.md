@@ -71,6 +71,20 @@ Overall: ▓▓▓▓▓▓▓▓░░ 82%
 remember_preference / get_preferences (Phase C) + schedule_reminder (Phase B)
 are now durable. Try: "Call me Hiren, answer in Hindi, and keep it brief."
 
+## PLAN.md Phase D — DONE ✅ (Accessibility Guardian)
+- Per-channel counters added to the store: imagesDescribed, clipsTranscribed,
+  threadsSimplified, listeningSeconds (durable, accumulate across judging weeks).
+- Pipelines bump counters on success: altText (+image), transcribe (+clip and
+  listening seconds from Slack duration_ms or a words/2.5 estimate), simplify (+thread).
+- `@Sahaay report` in a channel → posts a scorecard via reportBlock():
+  "N images described, M clips transcribed, K threads simplified, ~X minutes of
+  listening time returned to the team." Encouraging message when counts are 0.
+- VERIFIED: bumped counters accumulate and the scorecard renders with correct
+  singular/plural + minutes/seconds formatting. ✅ DoD met.
+
+## All agent/autonomy phases (A–D) complete. Remaining: F2 deploy, F video/submission,
+## optional E (agent_view). See PLAN.md execution order.
+
 ## What just happened
 - Scaffolded the full project: Bolt v4 (Socket Mode) + Gemini via @google/genai + p-queue.
 - All pipelines written: alt-text, transcribe, simplify, narrate. Full listener wiring (file_shared, app_mention, Assistant surface).

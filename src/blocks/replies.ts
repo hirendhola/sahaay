@@ -68,6 +68,50 @@ export function simplifyBlock(digest: string): KnownBlock[] {
   ];
 }
 
+export interface ReportStats {
+  imagesDescribed: number;
+  clipsTranscribed: number;
+  threadsSimplified: number;
+  listeningSeconds: number;
+}
+
+export function reportBlock(channelName: string, s: ReportStats): KnownBlock[] {
+  const total = s.imagesDescribed + s.clipsTranscribed + s.threadsSimplified;
+  const mins = Math.round(s.listeningSeconds / 60);
+  const listening =
+    s.listeningSeconds >= 60
+      ? `~${mins} minute${mins === 1 ? "" : "s"}`
+      : `~${s.listeningSeconds} seconds`;
+
+  const body =
+    total === 0
+      ? `I haven't had anything to make accessible in *#${channelName}* yet. ` +
+        "Post an image or a voice note and I'll get to work."
+      : [
+          `Here's the accessibility work I've done in *#${channelName}*:`,
+          `• ${s.imagesDescribed} image${s.imagesDescribed === 1 ? "" : "s"} described`,
+          `• ${s.clipsTranscribed} audio/video clip${s.clipsTranscribed === 1 ? "" : "s"} transcribed`,
+          `• ${s.threadsSimplified} thread${s.threadsSimplified === 1 ? "" : "s"} simplified`,
+          `• ${listening} of listening time returned to the team`,
+        ].join("\n");
+
+  return [
+    {
+      type: "section",
+      text: { type: "mrkdwn", text: `*Accessibility report*\n${clip(body)}` },
+    },
+    {
+      type: "context",
+      elements: [
+        {
+          type: "mrkdwn",
+          text: "Sahaay makes this channel usable for blind, low-vision, and deaf teammates.",
+        },
+      ],
+    },
+  ];
+}
+
 export function digestBlock(body: string): KnownBlock[] {
   return [
     {

@@ -3,6 +3,7 @@ import { describeImage } from "../lib/gemini.js";
 import { downloadSlackFile, toBase64, FileTooLargeError } from "../lib/slackFiles.js";
 import { react, removeReaction } from "../lib/reactions.js";
 import { altTextBlock, errorBlock } from "../blocks/replies.js";
+import { bumpStats } from "../lib/store.js";
 import type { SlackFile } from "./types.js";
 
 export async function runAltText(
@@ -26,6 +27,7 @@ export async function runAltText(
       blocks: altTextBlock(description),
     });
 
+    bumpStats(channel, { imagesDescribed: 1 });
     await removeReaction(client, channel, ts, "eyes");
     await react(client, channel, ts, "white_check_mark");
   } catch (e) {
