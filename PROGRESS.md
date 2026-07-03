@@ -31,7 +31,21 @@ Overall: ▓▓▓▓▓▓▓▓░░ 82%
 - Test "catch me up" in the assistant pane.
 
 ## Next
-- Test the digest, then: demo video script + submission copy, then optional agent_view upgrade.
+- Live-test the agent loop in the pane (compound command), then Phase B/C persistence.
+
+## PLAN.md Phase A — DONE ✅ (the agent core / "100x")
+- Built `src/agent/`: tool registry (11 tools wrapping existing code), Gemini
+  function-calling loop with live status narration, system prompt with prefs/time.
+- Every assistant message now routes through the agent loop (ping smoke test kept).
+- Minimal scheduler (`lib/scheduler.ts`) + memory (`lib/memory.ts`) added so the
+  compound demo works now; Phases B/C add JSON persistence + deeper injection.
+- **KEY FIX:** agent loop runs on `gemini-2.5-flash` (env GEMINI_AGENT_MODEL).
+  Gemini 3.x rejects multi-turn tool calls without a thought_signature that SDK
+  v0.8.0 doesn't surface; 2.5-flash does robust tool-calling without it. 3.5-flash
+  still used for vision/audio/text single-shots.
+- VERIFIED via script: "What did the team decide about pricing? Explain it simply
+  and remind me in 2 minutes" → chained search_messages → simplify_text →
+  schedule_reminder with live status updates and a grounded answer. ✅
 
 ## What just happened
 - Scaffolded the full project: Bolt v4 (Socket Mode) + Gemini via @google/genai + p-queue.

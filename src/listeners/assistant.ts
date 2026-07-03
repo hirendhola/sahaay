@@ -1,18 +1,11 @@
 import { Assistant } from "@slack/bolt";
-import { runNarrate } from "../pipelines/narrate.js";
-import { buildDigest } from "../pipelines/digest.js";
-import { narrationBlock, digestBlock } from "../blocks/replies.js";
-
-const HELP =
-  "I'm Sahaay, your accessibility assistant. I can:\n" +
-  "• Tell you what you missed in a channel — ask \"What did I miss in #channel today?\"\n" +
-  "• Simplify long threads — mention me with *simplify* on any thread.\n" +
-  "• I also auto-describe images and transcribe audio/video clips posted in channels.";
+import { runAgent } from "../agent/loop.js";
+import { narrationBlock } from "../blocks/replies.js";
 
 export const assistant = new Assistant({
   threadStarted: async ({ event, say, setSuggestedPrompts, saveThreadContext }) => {
     await say(
-      "Hi! I'm Sahaay. I can narrate what you missed in a channel or simplify long threads. What would you like?"
+      "Hi! I'm Sahaay. I can search your channels, describe images and clips, summarize threads, catch you up, and even schedule reminders — just ask in plain language."
     );
 
     const context = event.assistant_thread.context;
@@ -22,16 +15,16 @@ export const assistant = new Assistant({
       title: "Try asking:",
       prompts: [
         {
-          title: `What did I miss in ${channelHint} today?`,
-          message: `What did I miss in ${channelHint} today?`,
-        },
-        {
           title: "Catch me up on everything",
           message: "Catch me up on everything.",
         },
         {
-          title: "How do you help?",
-          message: "How do you help?",
+          title: "Summarize pricing, simply",
+          message: `What did the team decide about pricing in ${channelHint}? Explain it simply.`,
+        },
+        {
+          title: "Remind me before the meeting",
+          message: `Find the next meeting mentioned in ${channelHint} and remind me 30 minutes before it.`,
         },
       ],
     });
@@ -44,29 +37,12 @@ export const assistant = new Assistant({
   },
 
   userMessage: async ({ message, client, say, setStatus, getThreadContext }) => {
-    const text = ((message as any).text ?? "").trim();
+    const m = message as any;
+    const text = (m.text ?? "").trim();
 
-    // Phase-1 smoke test.
+    // Smoke test.
     if (text.toLowerCase() === "ping") {
       await say("pong ✅");
-      return;
-    }
-
-    if (/how do you help|what can you do|help/i.test(text) && text.length < 40) {
-      await say(HELP);
-      return;
-    }
-
-    // Proactive catch-up on demand.
-    if (/\b(catch me up|catch up|daily digest|digest|what did i miss everywhere|catch up on everything)\b/i.test(text)) {
-      await setStatus("is putting together your catch-up…");
-      try {
-        const body = await buildDigest(client as any);
-        await say({ text: "Your Sahaay catch-up", blocks: digestBlock(body) });
-      } catch (e) {
-        console.error(`[assistant] digest failed: ${(e as Error).message}`);
-        await say("Sorry — I couldn't build your catch-up just now. Please try again.");
-      }
       return;
     }
 
@@ -75,31 +51,26 @@ export const assistant = new Assistant({
       const ctx = await getThreadContext();
       const channelId = ctx?.channel_id;
 
-      // action_token is required for RTS (assistant.search.context) bot calls.
-      // It's delivered in the assistant message event; extract defensively.
-      const m = message as any;
+      // action_token enables Real-Time Search (assistant.search.context) for the
+      // search tool; delivered in the assistant message event.
       const actionToken: string | undefined =
         m.action_token ?? m.assistant_thread?.action_token ?? m.event?.action_token;
-      if (!actionToken) {
-        console.log(
-          "[assistant] no action_token found. message keys:",
-          Object.keys(m).join(", ")
-        );
-      }
 
-      const { text: narrative, usedRts } = await runNarrate(
-        client as any,
-        text,
+      const threadKey = `${m.channel ?? "dm"}:${m.thread_ts ?? m.ts ?? "root"}`;
+
+      const answer = await runAgent(text, {
+        client: client as any,
+        userId: m.user,
         channelId,
-        actionToken
-      );
-      await say({ text: narrative, blocks: narrationBlock(narrative) });
-      if (usedRts) console.log("[assistant] narration used RTS context");
+        actionToken,
+        threadKey,
+        setStatus,
+      });
+
+      await say({ text: answer, blocks: narrationBlock(answer) });
     } catch (e) {
       console.error(`[assistant] ${(e as Error).message}`);
-      await say(
-        "Sorry — I ran into a problem answering that. Please try again, and name the channel like \"#channel-name\"."
-      );
+      await say("Sorry — I ran into a problem with that. Please try again.");
     }
   },
 });

@@ -5,6 +5,7 @@ import { assistant } from "./listeners/assistant.js";
 import { registerFileShared } from "./listeners/fileShared.js";
 import { registerMentions } from "./listeners/mentions.js";
 import { runDigest } from "./pipelines/digest.js";
+import { startScheduler } from "./lib/scheduler.js";
 
 function requireEnv(name: string): string {
   const v = process.env[name];
@@ -90,4 +91,5 @@ function startDigestScheduler(): void {
     console.log("⚡ Sahaay is running (could not resolve bot user id).");
   }
   startDigestScheduler();
+  startScheduler(app.client);
 })();

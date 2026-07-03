@@ -5,11 +5,11 @@ if (!apiKey) {
   console.error("[gemini] GEMINI_API_KEY missing in environment.");
 }
 
-const ai = new GoogleGenAI({ apiKey: apiKey ?? "" });
+export const ai = new GoogleGenAI({ apiKey: apiKey ?? "" });
 
 // Per build spec. Fallback used automatically if the primary is rate-limited/unavailable.
-const PRIMARY_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash";
-const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.1-flash-lite";
+export const PRIMARY_MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash";
+export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.1-flash-lite";
 
 const CALL_TIMEOUT_MS = 30_000;
 
