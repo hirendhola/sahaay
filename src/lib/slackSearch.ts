@@ -138,25 +138,75 @@ export async function searchSlack(
     return { channelName: name, messages: [], usedRts: false };
   }
 
-  const raw = (history.messages ?? [])
-    .filter((m) => m.type === "message" && !m.subtype && m.text)
-    .reverse(); // chronological order
+  const clean = (t: string) => t.replace(/<@([A-Z0-9]+)>/g, "@user").trim();
+  const all = (history.messages ?? []).slice().reverse(); // chronological order
 
   const messages: NarrateMessage[] = [];
-  for (const m of raw) {
+  for (const m of all) {
+    if (m.type !== "message") continue;
+
+    const files = (m as any).files as any[] | undefined;
+    const isFileShare = m.subtype === "file_share" || (files?.length ?? 0) > 0;
+    const hasText = !!m.text?.trim();
+
+    // Skip system noise (channel joins, etc.) but keep file shares.
+    if (m.subtype && !isFileShare) continue;
+    if (!hasText && !isFileShare) continue;
+
     const userId = (m as any).user as string | undefined;
     const userName = userId ? await resolveUserName(client, userId) : "someone";
-    messages.push({
-      user: userName,
-      text: (m.text ?? "").replace(/<@([A-Z0-9]+)>/g, "@user"),
-      time: m.ts
-        ? new Date(Number(m.ts) * 1000).toLocaleTimeString("en-US", {
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : undefined,
-    });
+    const time = m.ts
+      ? new Date(Number(m.ts) * 1000).toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : undefined;
+
+    let text = hasText ? clean(m.text!) : "";
+
+    if (isFileShare && files?.length) {
+      const kinds = files.map((f) => {
+        const mt: string = f.mimetype ?? "";
+        const kind = mt.startsWith("image/")
+          ? "an image"
+          : mt.startsWith("audio/") || mt.startsWith("video/")
+            ? "an audio/video clip"
+            : "a file";
+        return `${kind}${f.name ? ` (${f.name})` : ""}`;
+      });
+      text = (text ? `${text} — ` : "") + `shared ${kinds.join(", ")}`;
+
+      // Pull Sahaay's own alt-text / transcript from the thread so narration
+      // can convey what the image or clip actually contained.
+      const desc = await fetchSahaayDescription(client, id, m.ts!);
+      if (desc) text += `. Sahaay described it: ${desc}`;
+    }
+
+    messages.push({ user: userName, text, time });
   }
 
   return { channelName: name, messages, usedRts: false };
+}
+
+/**
+ * Look inside a shared file's thread for the alt-text / transcript reply that
+ * Sahaay posted. We identify it by the leading label we always use.
+ */
+async function fetchSahaayDescription(
+  client: WebClient,
+  channel: string,
+  ts: string
+): Promise<string | undefined> {
+  try {
+    const r = await client.conversations.replies({ channel, ts, limit: 10 });
+    for (const rep of r.messages ?? []) {
+      const t = rep.text ?? "";
+      if (/^(Image description:|Transcript:)/i.test(t)) {
+        return t.replace(/^(Image description:|Transcript:)\s*/i, "").slice(0, 600);
+      }
+    }
+  } catch {
+    /* thread may not exist yet */
+  }
+  return undefined;
 }
