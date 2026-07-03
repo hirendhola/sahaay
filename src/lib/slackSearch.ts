@@ -307,31 +307,44 @@ export async function gatherFromAllChannels(client: WebClient): Promise<Aggregat
   };
 }
 
+const isQuestion = (q: string) =>
+  /\?\s*$/.test(q) || /^\s*(what|who|when|where|why|how|which|did|do|does|is|are|can|could|should|would)\b/i.test(q);
+
 /**
- * Real-Time Search (RTS): assistant.search.context. Semantic search across the
- * workspace, grounded in real messages with citations. Requires an action_token
- * (delivered in the assistant message event) for bot-token calls.
+ * Reduce a natural-language question to keywords, so RTS uses keyword search
+ * (which works on any workspace) instead of semantic search (which requires the
+ * gated Slack AI Search feature). Strips question words, stopwords, punctuation.
  */
-async function rtsSearch(
+function toKeywords(q: string): string {
+  const stop = new Set([
+    "what", "who", "when", "where", "why", "how", "which", "did", "do", "does",
+    "is", "are", "was", "were", "can", "could", "should", "would", "the", "a",
+    "an", "of", "to", "in", "on", "about", "for", "and", "or", "my", "me", "i",
+    "we", "our", "you", "your", "that", "this", "team", "decide", "decided",
+    "say", "said", "tell", "happening", "happened", "latest",
+  ]);
+  return q
+    .replace(/<#[^>]+>/g, " ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !stop.has(w.toLowerCase()))
+    .slice(0, 8)
+    .join(" ")
+    .trim();
+}
+
+async function rtsCall(
   client: WebClient,
   query: string,
-  actionToken: string,
-  contextChannelId?: string
-): Promise<NarrateMessage[]> {
-  // Keep params minimal — defaults (public_channel, messages) are what we want.
-  // Extra constraints are the usual cause of empty result sets.
+  actionToken: string
+): Promise<{ ok: boolean; messages: NarrateMessage[] }> {
   const res: any = await client.apiCall("assistant.search.context", {
     query,
     action_token: actionToken,
     limit: 20,
   });
-
   const msgs: any[] = res?.results?.messages ?? [];
-  console.log(
-    `[RTS] ok=${res?.ok} raw messages=${msgs.length}` +
-      (msgs[0] ? ` | first: "${String(msgs[0].content).slice(0, 60)}"` : "")
-  );
-  return msgs
+  const mapped: NarrateMessage[] = msgs
     .filter((m) => m.content)
     .map((m) => ({
       user: m.author_name || "someone",
@@ -344,6 +357,51 @@ async function rtsSearch(
         : undefined,
       permalink: m.permalink,
     }));
+  return { ok: !!res?.ok, messages: mapped };
+}
+
+/**
+ * Real-Time Search (RTS): assistant.search.context. Grounded search across the
+ * workspace with citations. Tries the query as given (semantic if it's a
+ * question), then falls back to a keyword version — keyword search works without
+ * the gated Slack AI Search feature, so RTS returns real results either way.
+ */
+let capsLogged = false;
+async function logSearchCapabilities(client: WebClient, actionToken: string): Promise<void> {
+  if (capsLogged) return;
+  capsLogged = true;
+  try {
+    const info: any = await client.apiCall("assistant.search.info", { action_token: actionToken });
+    console.log(`[RTS] assistant.search.info: ${JSON.stringify(info).slice(0, 300)}`);
+  } catch (e) {
+    console.log(`[RTS] assistant.search.info unavailable: ${(e as Error).message}`);
+  }
+}
+
+async function rtsSearch(
+  client: WebClient,
+  query: string,
+  actionToken: string,
+  _contextChannelId?: string
+): Promise<NarrateMessage[]> {
+  await logSearchCapabilities(client, actionToken);
+  const first = await rtsCall(client, query, actionToken);
+  console.log(
+    `[RTS] query="${query.slice(0, 50)}" ok=${first.ok} results=${first.messages.length}`
+  );
+  if (first.messages.length > 0) return first.messages;
+
+  // Question returned nothing (likely semantic search needs Slack AI Search).
+  // Retry with keywords to use keyword search, which any workspace supports.
+  if (isQuestion(query)) {
+    const kw = toKeywords(query);
+    if (kw && kw.toLowerCase() !== query.toLowerCase()) {
+      const second = await rtsCall(client, kw, actionToken);
+      console.log(`[RTS] keyword retry="${kw}" ok=${second.ok} results=${second.messages.length}`);
+      return second.messages;
+    }
+  }
+  return first.messages;
 }
 
 /**

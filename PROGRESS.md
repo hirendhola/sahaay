@@ -82,8 +82,21 @@ are now durable. Try: "Call me Hiren, answer in Hindi, and keep it brief."
 - VERIFIED: bumped counters accumulate and the scorecard renders with correct
   singular/plural + minutes/seconds formatting. ✅ DoD met.
 
-## All agent/autonomy phases (A–D) complete. Remaining: F2 deploy, F video/submission,
-## optional E (agent_view). See PLAN.md execution order.
+## RTS keyword-mode fix (makes RTS return REAL results, no provisioning needed)
+- ROOT CAUSE of empty RTS: we only ever sent question-phrased queries, which
+  trigger RTS *semantic* mode → needs gated Slack AI Search → empty. RTS also has
+  a *keyword* mode that works on ANY workspace with the scopes we already have.
+- FIX in rtsSearch: try the query as-is; if a question returns 0, retry with a
+  keyword-stripped version (isQuestion + toKeywords helpers). Keyword search needs
+  no provisioning, so RTS returns real cited messages either way.
+- Added one-time assistant.search.info capability log to confirm semantic status.
+- Fully rules-compliant: assistant.search.context is one of the 3 required
+  technologies; keyword mode is a documented first-class mode of that same API.
+- Keyword extraction unit-tested (question → keywords). NEEDS ONE LIVE TEST in the
+  pane (action_token only exists on live message events) to confirm real results.
+
+## All agent/autonomy phases (A–D) complete + RTS keyword fix. Remaining: F2 deploy,
+## F video/submission, optional E (agent_view). See PLAN.md execution order.
 
 ## What just happened
 - Scaffolded the full project: Bolt v4 (Socket Mode) + Gemini via @google/genai + p-queue.
