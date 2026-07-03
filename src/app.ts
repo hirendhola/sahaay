@@ -1,8 +1,10 @@
 import "dotenv/config";
+// Sahaay — accessibility agent for Slack.
 import { App } from "@slack/bolt";
 import { assistant } from "./listeners/assistant.js";
 import { registerFileShared } from "./listeners/fileShared.js";
 import { registerMentions } from "./listeners/mentions.js";
+import { runDigest } from "./pipelines/digest.js";
 
 function requireEnv(name: string): string {
   const v = process.env[name];
@@ -34,6 +36,50 @@ registerMentions(app, getBotUserId);
 // Swallow message events we don't explicitly handle so Bolt doesn't warn.
 app.event("message", async () => {});
 
+/**
+ * Proactive daily digest scheduler (opt-in). Set SAHAAY_DIGEST_USERS to a
+ * comma-separated list of user IDs. Fires once per day at SAHAAY_DIGEST_HOUR
+ * (default 9). Set SAHAAY_DIGEST_ONSTART=1 to also fire ~8s after boot — handy
+ * for demoing the proactive DM without waiting for the hour.
+ */
+function startDigestScheduler(): void {
+  const users = (process.env.SAHAAY_DIGEST_USERS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (users.length === 0) return;
+
+  const hour = Number(process.env.SAHAAY_DIGEST_HOUR ?? 9);
+  console.log(`[digest] scheduler on for ${users.length} user(s) at ${hour}:00 local.`);
+
+  const deliver = async () => {
+    for (const u of users) {
+      try {
+        await runDigest(app.client, u);
+        console.log(`[digest] delivered to ${u}`);
+      } catch (e) {
+        console.error(`[digest] failed for ${u}: ${(e as Error).message}`);
+      }
+    }
+  };
+
+  if (process.env.SAHAAY_DIGEST_ONSTART === "1") {
+    setTimeout(deliver, 8000);
+  }
+
+  let lastRunDay = -1;
+  setInterval(
+    () => {
+      const now = new Date();
+      if (now.getHours() === hour && now.getDate() !== lastRunDay) {
+        lastRunDay = now.getDate();
+        void deliver();
+      }
+    },
+    5 * 60 * 1000
+  );
+}
+
 (async () => {
   await app.start();
   try {
@@ -43,4 +89,5 @@ app.event("message", async () => {});
   } catch {
     console.log("⚡ Sahaay is running (could not resolve bot user id).");
   }
+  startDigestScheduler();
 })();

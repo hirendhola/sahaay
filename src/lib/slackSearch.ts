@@ -24,6 +24,16 @@ async function resolveUserName(client: WebClient, userId: string): Promise<strin
   }
 }
 
+const cleanText = (t: string) => t.replace(/<@([A-Z0-9]+)>/g, "@user").trim();
+
+const fmtTime = (ts?: string) =>
+  ts
+    ? new Date(Number(ts) * 1000).toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : undefined;
+
 /**
  * Slack renders "#channel" as a link that arrives in message text as
  * <#C0123ABCD|channel-name> (or <#C0123ABCD>). Extract the channel ID directly
@@ -87,7 +97,8 @@ export interface SearchResult {
 export async function searchSlack(
   client: WebClient,
   query: string,
-  channelId?: string
+  channelId?: string,
+  actionToken?: string
 ): Promise<SearchResult> {
   let name: string | undefined;
   let id: string | undefined;
@@ -110,8 +121,24 @@ export async function searchSlack(
     id = channelId;
   }
 
+  // No specific channel requested → open-ended workspace question.
+  // Prefer Real-Time Search (semantic, cited). If RTS is unavailable or returns
+  // nothing (e.g. sandbox search index), aggregate across all channels the bot
+  // is in so the user never has to name a channel.
   if (!id) {
-    return { channelName: name, messages: [], usedRts: false };
+    if (actionToken) {
+      try {
+        const rts = await rtsSearch(client, query, actionToken);
+        if (rts.length) {
+          return { channelName: undefined, messages: rts, usedRts: true };
+        }
+        console.log("[slackSearch] RTS empty; aggregating across bot channels");
+      } catch (e) {
+        console.warn(`[slackSearch] RTS failed (${(e as Error).message}); aggregating`);
+      }
+    }
+    const agg = await gatherFromAllChannels(client);
+    return { channelName: undefined, messages: agg.messages, usedRts: false };
   }
 
   // Resolve the channel's real name for the header if we don't have it.
@@ -186,6 +213,137 @@ export async function searchSlack(
   }
 
   return { channelName: name, messages, usedRts: false };
+}
+
+export interface AggregateResult {
+  messages: NarrateMessage[];
+  stats: { channels: number; messages: number; images: number; clips: number };
+}
+
+/**
+ * Aggregate recent messages across every channel the bot is a member of,
+ * including shared images/clips (with Sahaay's descriptions). Powers both the
+ * no-channel narrate path and the proactive daily digest.
+ */
+export async function gatherFromAllChannels(client: WebClient): Promise<AggregateResult> {
+  const memberChannels: { id: string; name: string }[] = [];
+  let cursor: string | undefined;
+  try {
+    do {
+      const res = await client.conversations.list({
+        types: "public_channel,private_channel",
+        limit: 200,
+        exclude_archived: true,
+        cursor,
+      });
+      for (const c of res.channels ?? []) {
+        if (c.is_member && c.id) memberChannels.push({ id: c.id, name: c.name ?? c.id });
+      }
+      cursor = res.response_metadata?.next_cursor || undefined;
+    } while (cursor);
+  } catch (e) {
+    console.warn(`[slackSearch] conversations.list failed: ${(e as Error).message}`);
+  }
+
+  const oldest = String(Math.floor(Date.now() / 1000) - 24 * 60 * 60);
+  const out: NarrateMessage[] = [];
+  let images = 0;
+  let clips = 0;
+  const channelsWithActivity = new Set<string>();
+
+  for (const ch of memberChannels.slice(0, 15)) {
+    try {
+      const h = await client.conversations.history({ channel: ch.id, oldest, limit: 40 });
+      for (const m of (h.messages ?? []).slice().reverse()) {
+        if (m.type !== "message") continue;
+
+        const files = (m as any).files as any[] | undefined;
+        const isFileShare = m.subtype === "file_share" || (files?.length ?? 0) > 0;
+        const hasText = !!m.text?.trim();
+        if (m.subtype && !isFileShare) continue;
+        if (!hasText && !isFileShare) continue;
+
+        const userId = (m as any).user as string | undefined;
+        const userName = userId ? await resolveUserName(client, userId) : "someone";
+        let text = hasText ? cleanText(m.text!) : "";
+
+        if (isFileShare && files?.length) {
+          const kinds = files.map((f) => {
+            const mt: string = f.mimetype ?? "";
+            if (mt.startsWith("image/")) {
+              images++;
+              return `an image${f.name ? ` (${f.name})` : ""}`;
+            }
+            if (mt.startsWith("audio/") || mt.startsWith("video/")) {
+              clips++;
+              return `an audio/video clip${f.name ? ` (${f.name})` : ""}`;
+            }
+            return "a file";
+          });
+          text = (text ? `${text} — ` : "") + `shared ${kinds.join(", ")}`;
+          const desc = await fetchSahaayDescription(client, ch.id, m.ts!);
+          if (desc) text += `. Sahaay described it: ${desc}`;
+        }
+
+        channelsWithActivity.add(ch.name);
+        out.push({ user: `${userName} in #${ch.name}`, text, time: fmtTime(m.ts) });
+      }
+    } catch {
+      /* skip channels we can't read */
+    }
+  }
+
+  console.log(
+    `[slackSearch] aggregated ${out.length} messages from ${channelsWithActivity.size} active channels`
+  );
+  return {
+    messages: out,
+    stats: {
+      channels: channelsWithActivity.size,
+      messages: out.length,
+      images,
+      clips,
+    },
+  };
+}
+
+/**
+ * Real-Time Search (RTS): assistant.search.context. Semantic search across the
+ * workspace, grounded in real messages with citations. Requires an action_token
+ * (delivered in the assistant message event) for bot-token calls.
+ */
+async function rtsSearch(
+  client: WebClient,
+  query: string,
+  actionToken: string,
+  contextChannelId?: string
+): Promise<NarrateMessage[]> {
+  // Keep params minimal — defaults (public_channel, messages) are what we want.
+  // Extra constraints are the usual cause of empty result sets.
+  const res: any = await client.apiCall("assistant.search.context", {
+    query,
+    action_token: actionToken,
+    limit: 20,
+  });
+
+  const msgs: any[] = res?.results?.messages ?? [];
+  console.log(
+    `[RTS] ok=${res?.ok} raw messages=${msgs.length}` +
+      (msgs[0] ? ` | first: "${String(msgs[0].content).slice(0, 60)}"` : "")
+  );
+  return msgs
+    .filter((m) => m.content)
+    .map((m) => ({
+      user: m.author_name || "someone",
+      text: String(m.content).replace(/<@([A-Z0-9]+)>/g, "@user"),
+      time: m.message_ts
+        ? new Date(Number(m.message_ts) * 1000).toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : undefined,
+      permalink: m.permalink,
+    }));
 }
 
 /**

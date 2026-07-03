@@ -117,6 +117,7 @@ export interface NarrateMessage {
   user: string;
   text: string;
   time?: string;
+  permalink?: string;
 }
 
 /** Build a screen-reader-friendly narrative from real Slack messages. */
@@ -146,6 +147,53 @@ export async function narrate(
     "Decisions: (any decisions made, or 'None noted')\n" +
     "Action items: (any tasks or follow-ups, or 'None noted')\n\n" +
     "Do not invent anything not in the messages. Keep it concise.\n\n" +
+    "MESSAGES:\n" +
+    transcript;
+
+  return generate([{ text: prompt }]);
+}
+
+export interface DigestStats {
+  channels: number;
+  messages: number;
+  images: number;
+  clips: number;
+}
+
+/**
+ * A proactive, screen-reader-friendly daily catch-up across channels.
+ * Leads with the volume, then the important updates grouped and skimmable.
+ */
+export async function digest(
+  messages: NarrateMessage[],
+  stats: DigestStats
+): Promise<string> {
+  if (messages.length === 0) {
+    return "You're all caught up. There's no new activity in the channels I can see.";
+  }
+
+  const transcript = messages
+    .map((m) => `${m.user}${m.time ? ` [${m.time}]` : ""}: ${m.text}`)
+    .join("\n");
+
+  const counts =
+    `${stats.messages} messages across ${stats.channels} channel(s)` +
+    (stats.images ? `, ${stats.images} image(s)` : "") +
+    (stats.clips ? `, ${stats.clips} audio/video clip(s)` : "");
+
+  const prompt =
+    "You are Sahaay, an accessibility assistant writing a proactive daily catch-up " +
+    "for a user who may be blind, low-vision, or deaf. Be warm, brief, and skimmable.\n\n" +
+    "Format:\n" +
+    "- First line: a one-sentence summary of the volume. You may reference these " +
+    `counts: ${counts}.\n` +
+    "- Then group the most important updates by channel or theme as short bullet " +
+    "points starting with '• '. Where an image or clip was shared, say briefly what " +
+    "it contained (the messages already include Sahaay's descriptions/transcripts).\n" +
+    "- End with a '**Decisions**' line and an '**Action items**' line (write 'None " +
+    "noted' if there are none).\n\n" +
+    "Use ONLY the messages below. Do not invent anything. Do not use markdown headers " +
+    "or '-'/'*' bullets — only '• '.\n\n" +
     "MESSAGES:\n" +
     transcript;
 

@@ -68,6 +68,19 @@ export function simplifyBlock(digest: string): KnownBlock[] {
   ];
 }
 
+export function digestBlock(body: string): KnownBlock[] {
+  return [
+    {
+      type: "section",
+      text: { type: "mrkdwn", text: `*Your Sahaay catch-up*\n${clip(body)}` },
+    },
+    {
+      type: "context",
+      elements: [{ type: "mrkdwn", text: CREDIT }],
+    },
+  ];
+}
+
 export function narrationBlock(narrative: string): KnownBlock[] {
   return [
     {

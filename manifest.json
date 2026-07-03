@@ -36,7 +36,10 @@
         "mpim:history",
         "app_mentions:read",
         "reactions:write",
-        "users:read"
+        "users:read",
+        "search:read.public",
+        "search:read.files",
+        "search:read.users"
       ]
     }
   },

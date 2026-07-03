@@ -1,17 +1,37 @@
 # Sahaay Build Progress
-Overall: ▓▓▓▓▓▓▓░░░ 70%
+Overall: ▓▓▓▓▓▓▓▓░░ 82%
 
 ## Phase status
 - [x] Phase 0 — Preflight (Node 24, deps installed, typecheck clean, Gemini verified)
 - [x] Phase 1 — App online (CONNECTED via Socket Mode, bot user `sahaay`)
-- [~] Phase 2 — Alt-text (live, awaiting test image)
-- [~] Phase 3 — Transcription (live, awaiting test voice note)
-- [~] Phase 4 — Narrate + simplify (live, awaiting test question)
-- [ ] Phase 5 — Polish (README done; final live pass pending)
+- [x] Phase 2 — Alt-text (TESTED ✅ — structured, screen-reader-friendly output)
+- [x] Phase 3 — Transcription (TESTED ✅ — verbatim transcript + summary)
+- [x] Phase 4 — Narrate + simplify (narrate TESTED ✅ both channel-specific and open-ended)
+- [x] Bonus — Proactive daily digest (built; on-demand "catch me up" + optional scheduler)
+- [x] Bonus — RTS API integrated (calls assistant.search.context; blocked on Slack provisioning)
+- [ ] Phase 5 — Final polish + demo video
 
 ## Decision log
 - Kept classic `assistant_view` (NOT the new irreversible `agent_view`) — Bolt v4's
   Assistant class supports assistant_view directly; agent_view would need a rewrite.
+  (Optional final upgrade for scoring — do last.)
+- Channel name is OPTIONAL for narrate: mention → RTS → aggregate-across-all-channels.
+- RTS root cause: assistant.search.context returns ok=true, 0 results because Slack AI
+  Search is NOT provisioned on the free sandbox (Enterprise-gated feature). Code is
+  correct; requested provisioning via Slack Developer Program. Fallback covers it.
+
+## What just happened
+- Built the proactive daily digest: reuses cross-channel aggregation (now media-aware —
+  counts images/clips and includes Sahaay's own descriptions). On-demand via "catch me
+  up" in the assistant pane; optional scheduled DM via SAHAAY_DIGEST_USERS env.
+- Made naming a channel optional for narrate; robust fallback when RTS returns nothing.
+
+## Blockers needing Hiren
+- Send the RTS access request to Slack (draft provided) — parallel track, non-blocking.
+- Test "catch me up" in the assistant pane.
+
+## Next
+- Test the digest, then: demo video script + submission copy, then optional agent_view upgrade.
 
 ## What just happened
 - Scaffolded the full project: Bolt v4 (Socket Mode) + Gemini via @google/genai + p-queue.

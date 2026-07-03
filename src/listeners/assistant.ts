@@ -1,6 +1,7 @@
 import { Assistant } from "@slack/bolt";
 import { runNarrate } from "../pipelines/narrate.js";
-import { narrationBlock } from "../blocks/replies.js";
+import { buildDigest } from "../pipelines/digest.js";
+import { narrationBlock, digestBlock } from "../blocks/replies.js";
 
 const HELP =
   "I'm Sahaay, your accessibility assistant. I can:\n" +
@@ -25,8 +26,8 @@ export const assistant = new Assistant({
           message: `What did I miss in ${channelHint} today?`,
         },
         {
-          title: "Summarize the latest discussion",
-          message: "Summarize the latest discussion in this channel.",
+          title: "Catch me up on everything",
+          message: "Catch me up on everything.",
         },
         {
           title: "How do you help?",
@@ -56,11 +57,42 @@ export const assistant = new Assistant({
       return;
     }
 
+    // Proactive catch-up on demand.
+    if (/\b(catch me up|catch up|daily digest|digest|what did i miss everywhere|catch up on everything)\b/i.test(text)) {
+      await setStatus("is putting together your catch-up…");
+      try {
+        const body = await buildDigest(client as any);
+        await say({ text: "Your Sahaay catch-up", blocks: digestBlock(body) });
+      } catch (e) {
+        console.error(`[assistant] digest failed: ${(e as Error).message}`);
+        await say("Sorry — I couldn't build your catch-up just now. Please try again.");
+      }
+      return;
+    }
+
     await setStatus("is thinking…");
     try {
       const ctx = await getThreadContext();
       const channelId = ctx?.channel_id;
-      const { text: narrative, usedRts } = await runNarrate(client as any, text, channelId);
+
+      // action_token is required for RTS (assistant.search.context) bot calls.
+      // It's delivered in the assistant message event; extract defensively.
+      const m = message as any;
+      const actionToken: string | undefined =
+        m.action_token ?? m.assistant_thread?.action_token ?? m.event?.action_token;
+      if (!actionToken) {
+        console.log(
+          "[assistant] no action_token found. message keys:",
+          Object.keys(m).join(", ")
+        );
+      }
+
+      const { text: narrative, usedRts } = await runNarrate(
+        client as any,
+        text,
+        channelId,
+        actionToken
+      );
       await say({ text: narrative, blocks: narrationBlock(narrative) });
       if (usedRts) console.log("[assistant] narration used RTS context");
     } catch (e) {

@@ -15,16 +15,25 @@ export interface NarrateResult {
 export async function runNarrate(
   client: WebClient,
   question: string,
-  channelId?: string
+  channelId?: string,
+  actionToken?: string
 ): Promise<NarrateResult> {
-  const { channelName, messages, usedRts } = await searchSlack(client, question, channelId);
+  const { channelName, messages, usedRts } = await searchSlack(
+    client,
+    question,
+    channelId,
+    actionToken
+  );
 
   if (messages.length === 0) {
-    const where = channelName ? `#${channelName}` : "that channel";
+    const where = channelName
+      ? `in #${channelName}`
+      : "in the channels I can see";
     return {
       text:
-        `I couldn't find recent messages in ${where}. ` +
-        "Make sure I've been invited there, or mention the channel like \"#channel-name\".",
+        `I couldn't find recent messages ${where}. ` +
+        "Make sure I've been invited to the channels you care about — then ask again, " +
+        "or name a specific channel like \"#channel-name\".",
       usedRts,
     };
   }
