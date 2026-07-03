@@ -47,6 +47,15 @@ Overall: ▓▓▓▓▓▓▓▓░░ 82%
   and remind me in 2 minutes" → chained search_messages → simplify_text →
   schedule_reminder with live status updates and a grounded answer. ✅
 
+## PLAN.md Phase B — DONE ✅ (persistent autonomous actions)
+- New `lib/store.ts`: single JSON-file store (`data/state.json`, gitignored) for
+  reminders now and per-user prefs in Phase C. load-once + save-on-change.
+- `lib/scheduler.ts` refactored to persist via the store (public API unchanged, so
+  the agent's schedule_reminder tool is untouched). Reminders survive restarts;
+  anything due while the app was down fires on the next tick after boot.
+- VERIFIED cross-process: wrote a reminder in one process, a fresh process loaded
+  it back from disk. ✅ DoD met (reminder fires + now durable).
+
 ## What just happened
 - Scaffolded the full project: Bolt v4 (Socket Mode) + Gemini via @google/genai + p-queue.
 - All pipelines written: alt-text, transcribe, simplify, narrate. Full listener wiring (file_shared, app_mention, Assistant surface).
