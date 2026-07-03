@@ -24,7 +24,18 @@ async function resolveUserName(client: WebClient, userId: string): Promise<strin
   }
 }
 
-/** Pull "#channel" out of a question, if present. */
+/**
+ * Slack renders "#channel" as a link that arrives in message text as
+ * <#C0123ABCD|channel-name> (or <#C0123ABCD>). Extract the channel ID directly
+ * when present — most reliable path.
+ */
+function parseChannelMention(query: string): { id?: string; name?: string } {
+  const m = query.match(/<#(C[A-Z0-9]+)(?:\|([^>]+))?>/);
+  if (m) return { id: m[1], name: m[2]?.toLowerCase() };
+  return {};
+}
+
+/** Pull a plain "#channel" or "in channel" name out of a question, if present. */
 function parseChannelName(query: string): string | undefined {
   const hash = query.match(/#([a-z0-9][a-z0-9._-]*)/i);
   if (hash) return hash[1].toLowerCase();
@@ -79,11 +90,24 @@ export async function searchSlack(
   channelId?: string
 ): Promise<SearchResult> {
   let name: string | undefined;
-  let id = channelId;
+  let id: string | undefined;
 
+  // 1) Explicit "#channel" link in the question wins (gives us the ID directly).
+  const mention = parseChannelMention(query);
+  if (mention.id) {
+    id = mention.id;
+    name = mention.name;
+  }
+
+  // 2) Plain "#name" / "in name" text.
   if (!id) {
     name = parseChannelName(query);
     if (name) id = await resolveChannelId(client, name);
+  }
+
+  // 3) Fall back to the channel the user is currently viewing (assistant context).
+  if (!id && channelId) {
+    id = channelId;
   }
 
   if (!id) {

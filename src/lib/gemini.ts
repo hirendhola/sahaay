@@ -60,9 +60,20 @@ async function generate(parts: Part[]): Promise<string> {
 export async function describeImage(base64: string, mimeType: string): Promise<string> {
   const prompt =
     "Describe this image for a blind professional using a screen reader. " +
-    "One to three sentences. Lead with the image type (chart/photo/screenshot/diagram). " +
-    "Include all text visible in the image. State data trends in numbers if it is a chart. " +
-    "No preamble, no 'This image shows'.";
+    "Produce a clean, well-organized description — NOT one long flat list.\n\n" +
+    "Structure it exactly like this:\n" +
+    "1. Overview: one short sentence naming the image type and subject.\n" +
+    "2. If it is a chart/table/diagram, add labeled sections. Put each section " +
+    "label on its own line wrapped in **double asterisks** (e.g. **Key trend**, " +
+    "**Axes**, **Data points**). Under each label, put short lines. For data " +
+    "points use a compact 'Label → value' style, one per line starting with '• '.\n" +
+    "3. Always include a **Key trend** line stating the main takeaway in numbers.\n" +
+    "4. If it is a photo or simple screenshot, skip the sections and just give " +
+    "1 to 3 short sentences.\n\n" +
+    "Include all important visible text and numbers, but group and summarize so it " +
+    "reads well — do not dump every value if there are dozens; keep the most " +
+    "meaningful ones. No preamble, no 'This image shows'. Use '• ' for bullets " +
+    "(never '-' or '*'). Keep it tight and skimmable.";
   return generate([{ text: prompt }, { inlineData: { data: base64, mimeType } }]);
 }
 

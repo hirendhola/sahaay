@@ -6,6 +6,11 @@
     "long_description": "Sahaay makes any Slack workspace fully usable for blind, low-vision, and deaf employees. It auto-generates alt-text for images, transcribes audio and video clips, narrates what you missed in a channel, and simplifies long threads into plain language — all posted directly in-thread for screen-reader users."
   },
   "features": {
+    "app_home": {
+      "home_tab_enabled": false,
+      "messages_tab_enabled": true,
+      "messages_tab_read_only_enabled": false
+    },
     "bot_user": {
       "display_name": "Sahaay",
       "always_online": true
