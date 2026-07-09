@@ -2,6 +2,7 @@ import "dotenv/config";
 // Sahaay — accessibility agent for Slack.
 import { App } from "@slack/bolt";
 import { assistant } from "./listeners/assistant.js";
+import { registerAgentSurface } from "./listeners/agentSurface.js";
 import { registerFileShared } from "./listeners/fileShared.js";
 import { registerMentions } from "./listeners/mentions.js";
 import { runDigest } from "./pipelines/digest.js";
@@ -26,8 +27,19 @@ const app = new App({
 let botUserId = "";
 const getBotUserId = () => botUserId;
 
-// Assistant (split-pane) surface: narration + suggested prompts + ping.
-app.assistant(assistant);
+// Conversational surface. SAHAAY_SURFACE=agent -> the new Agent messaging
+// experience (manifest feature agent_view: app_home_opened + app_context_changed
+// + plain message.im). Anything else -> classic Assistant split-pane
+// (assistant_view). The Slack-side manifest toggle is irreversible, but this
+// code runs on either; keep manifest.assistant.json to mint a fresh app if needed.
+const surface = (process.env.SAHAAY_SURFACE ?? "assistant").toLowerCase();
+if (surface === "agent") {
+  console.log("[sahaay] surface: agent_view (Agent messaging experience)");
+  registerAgentSurface(app);
+} else {
+  console.log("[sahaay] surface: assistant_view (Assistant split-pane)");
+  app.assistant(assistant);
+}
 
 // Channel file uploads: images -> alt-text, audio/video -> transcription.
 registerFileShared(app);

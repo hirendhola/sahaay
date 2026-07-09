@@ -15,9 +15,8 @@
       "display_name": "Sahaay",
       "always_online": true
     },
-    "assistant_view": {
-      "assistant_description": "Ask what you missed in a channel, or get plain-language summaries.",
-      "suggested_prompts": []
+    "agent_view": {
+      "agent_description": "Ask what you missed in a channel, or get plain-language summaries."
     }
   },
   "oauth_config": {
@@ -51,8 +50,8 @@
         "message.groups",
         "message.im",
         "app_mention",
-        "assistant_thread_started",
-        "assistant_thread_context_changed"
+        "app_home_opened",
+        "app_context_changed"
       ]
     },
     "interactivity": {
