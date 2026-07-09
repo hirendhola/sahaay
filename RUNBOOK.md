@@ -22,16 +22,16 @@ say the step number and paste the error/log.
 
 ## B. First impressions: icon + About (30 min)
 
-- [ ] B1. Make a 512×512 app icon: high-contrast, simple. Fastest path: ask
+- [x] B1. Make a 512×512 app icon: high-contrast, simple. Fastest path: ask
   ```
   Claude to generate an SVG → screenshot it square → PNG. Or Canva:
   solid deep-blue circle + white "स" or a hand/soundwave glyph.
   ```
-- [ ] B2. Upload: api.slack.com/apps → Sahaay → **Basic Information** →
+- [x] B2. Upload: api.slack.com/apps → Sahaay → **Basic Information** →
   ```
   Display Information → App icon. Set background color `#1a1d29`.
   ```
-- [ ] B3. Same page: confirm the description reads well (judges see this in
+- [x] B3. Same page: confirm the description reads well (judges see this in
   ```
   the About tab).
   ```
@@ -50,7 +50,7 @@ gh repo create sahaay --private --source . --push
 # git push -u origin main
 ```
 
-- [ ] C1. Repo pushed (`.env` must NOT be in it — it's gitignored, verify on GitHub)
+- [x] C1. Repo pushed (`.env` must NOT be in it — it's gitignored, verify on GitHub)
 
 
 
