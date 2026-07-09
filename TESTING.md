@@ -1,138 +1,181 @@
-# Sahaay — End-to-End Test Protocol (pre-submission)
+# Sahaay — End-to-End Test Protocol (agent_view edition)
 
-Run this full pass **twice**: once locally before deploying, once against the
-deployed instance (Phase F2) the day before submitting. Every item has a
-pass/fail box — a submission with any ❌ in sections 1–6 is not ready.
+Run this full pass **twice**: once locally, once against the deployed VM the
+day before submitting. Check every box; ping Claude ONLY on a ❌ (say which
+test number failed and paste the terminal lines around it).
 
-Total time: ~30 minutes. You need: the sandbox open in Slack, a chart/screenshot
-image, one voice note (record in Slack: `+` → Record audio clip), and a channel
-`#sahaay-test` with `@Sahaay` invited (`/invite @Sahaay`).
+## Test assets — prepare these FIRST (10 min, do it once)
+
+
+| Asset        | Exactly what                                                                                                                                                                                               |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| IMG-1        | A **chart** screenshot (any revenue/line chart from Google Images)                                                                                                                                         |
+| IMG-2        | A **photo** (any team/office photo)                                                                                                                                                                        |
+| IMG-3        | A **UI screenshot** (screenshot any app settings page)                                                                                                                                                     |
+| BIG-1        | Any file **> 20 MB** (a video works)                                                                                                                                                                       |
+| ZIP-1        | Any small `.zip` file                                                                                                                                                                                      |
+| VOICE script | Record in Slack (`+` → Record audio clip) saying EXACTLY: *"Hey team, quick update — the solar meeting moved to five PM. Please review the pricing deck before it, and submit expense reports by Friday."* |
+
+
+
+
+### Seed messages — paste these into `#sahaay-test` (they make every later test deterministic)
+
+1. `Team update: we're locking pricing at $29/mo for Pro and $99/mo for Business. Annual pays for 10 months.`
+2. `The solar demo meeting is today at 5:00 PM — deck review 30 minutes before.`
+3. `QA is 80% complete, two blockers left on the payment flow. Launch moves to March 14 unless someone objects.`
+
+And a **long thread**: reply 8+ times under seed message 3 with short
+back-and-forth (e.g. "which blockers?", "card decline retry + webhook timeout",
+"who owns webhook?", "Priya does", "can we ship without retry?", "no, compliance",
+"ok pushing to the 14th", "agreed"). This is the simplify target.
 
 ---
+
+
 
 ## 0. Preflight (terminal)
 
 ```powershell
 cd C:\sahaay
-npm run typecheck          # must print nothing (exit 0)
-npm run dev                # must log a Socket Mode "connected" line, no errors
+npm run typecheck     # exit clean, no output
+npm run dev           # must log: "[sahaay] surface: agent_view" + "⚡ Sahaay is running"
 ```
 
-Leave `npm run dev` running in this terminal for everything below. Watch its
-logs — `[agent] tool=... ms=...` lines are your evidence the loop is working
-(and demo-video b-roll).
+`.env` must have `SAHAAY_SURFACE=agent`. Leave `npm run dev` running; the
+`[agent] tool=...` log lines are your evidence and demo b-roll.
 
-- [ ] Typecheck clean
-- [ ] App connects via Socket Mode without errors
-- [ ] `data/state.json` exists (created on first write; fine if missing until test 5)
+- [x] Typecheck clean
+- [x] Boots with `surface: agent_view` and connects
 
-## 1. Smoke test
 
-In the Sahaay assistant pane (Slack top bar → Sahaay, or DM):
 
-- Type `ping` → **`pong ✅` within ~2 s**
-- [ ] Pass
+## 1. Agent surface basics
 
-## 2. Alt-text pipeline (the money shot — test with 3 different images)
+Open **Agents & apps → Sahaay** (close and reopen the conversation fully).
 
-In `#sahaay-test`, post: (a) a chart screenshot, (b) a photo, (c) a UI screenshot.
+- [x] AGENT badge next to the name; Messages + About tabs
+- [ ] Suggested prompts visible at the TOP of the Messages tab on a fresh open
+  ```
+  (terminal: `[agentSurface] suggested prompts set`)
+  ```
+- [x] Type `ping` → `pong ✅` arrives **flat in the DM** (not hidden in a thread), <2 s
 
-For each, verify:
-- 👀 reaction appears within ~2 s, then a **threaded** reply
-  "Image description: …" within **15 s**, then ✅ replaces the flow.
-- Description leads with the image type, includes visible text/numbers,
-  no "This image shows" preamble.
-- Post the **same image again** → it is processed once (dedup works, exactly
-  one reply per post event).
-- [ ] Chart  [ ] Photo  [ ] Screenshot  [ ] No duplicate replies
 
-## 3. Transcription pipeline
 
-Post a Slack voice note in `#sahaay-test` (say something specific, e.g.
-"the solar meeting moved to five pm, bring the pricing sheet").
+## 2. Alt-text (post in `#sahaay-test`)
 
-- 👀 → threaded "Transcript: …" + "Summary: …" → ✅, transcript is verbatim.
-- [ ] Pass
-- Also post a short video clip (mp4) if you have one: [ ] transcribed
+Post IMG-1, IMG-2, IMG-3 one at a time. For EACH:
 
-## 4. Simplify + Guardian report (channel presence)
+- [x] 👀 within ~2 s → threaded "Image description:" reply within 15 s → ✅
+- [x] Description leads with the type (chart/photo/screenshot), includes
+  ```
+  visible text/numbers, no "This image shows" preamble
+  ```
+- [x] Post IMG-1 **again** → processed exactly once (dedup)
 
-- On a long thread (10+ messages — seed one if needed), reply
-  `@Sahaay simplify` → plain-language digest in-thread with decisions/actions.
-- In the channel, post `@Sahaay report` → scorecard with real counts
-  ("N images described, M clips transcribed, … minutes returned"). Counts must
-  reflect what you just did in tests 2–3.
-- [ ] Simplify  [ ] Report counts correct
 
-## 5. THE COMPOUND AGENT COMMAND (the demo centerpiece)
 
-In the assistant pane:
+## 3. Transcription
 
-> What did the team decide about pricing? Explain it simply and remind me in 2 minutes.
+Post the VOICE note (script above) in `#sahaay-test`.
 
-Verify **all four**:
-- Live status updates cycle in the pane ("is searching messages…", etc.).
-- Terminal shows chained `[agent] tool=search_messages` → `simplify_text` →
-  `schedule_reminder` lines.
-- Final answer is grounded in real messages (seed a pricing message in
-  `#sahaay-test` first if the sandbox doesn't have one).
-- **~2 minutes later a DM arrives** with the reminder.
-- [ ] Status updates  [ ] Tool chain in logs  [ ] Grounded answer  [ ] Reminder DM fired
+- [x] 👀 → threaded "Transcript:" (verbatim — check "solar", "five PM",
+  ```
+  "expense reports") + "Summary:" one-liner → ✅
+  ```
 
-## 6. Persistence across restart (judges WILL restart-poke)
 
-1. In the pane: `Call me Hiren, keep answers brief.` → confirm it acknowledges.
-2. Ask: `remind me in 3 minutes to stretch` → confirm scheduled.
-3. **Kill the app (Ctrl+C), restart `npm run dev` within a minute.**
-4. Ask any question → answer uses the name "Hiren" and is visibly brief.
-5. The stretch reminder still fires at the right time (survived restart).
-- [ ] Prefs survive  [ ] Reminder survives
 
-## 7. Catch-up / digest
+## 4. Simplify + Guardian
 
-- Pane: `Catch me up on everything.` → cross-channel digest that mentions what
-  was **inside** the images/clips from tests 2–3 (not just "an image was posted").
-- Optional scheduled digest: set `SAHAAY_DIGEST_ONSTART=1` in `.env`, restart →
-  a digest DM arrives ~8 s after boot (this is also how you film the proactive
-  beat). Remove the var afterwards.
-- [ ] On-demand digest is media-aware  [ ] On-start digest fires
+- [x] On the long seeded thread: reply `@Sahaay simplify` → plain-language
+  ```
+  digest in-thread with decisions + action items
+  ```
+- [x] In the channel: `@Sahaay report` → scorecard whose counts match what you
+  ```
+  just did (3–4 images, 1 clip, 1 thread)
+  ```
 
-## 8. RTS live verification (required-technology evidence)
 
-Ask an open-ended question in the pane (e.g. `what has the team been discussing?`)
-and check the terminal for the `assistant.search.context` log lines:
-- The one-time `assistant.search.info` capability log printed at first use.
-- Keyword-mode retry returns **> 0 results** (this is the one thing PROGRESS.md
-  flags as never live-tested — do it first, today).
-- [ ] RTS returns real cited results in keyword mode
 
-## 9. Failure paths (graceful degradation)
+## 5. THE COMPOUND COMMAND (in the Sahaay DM)
 
-- Post a >20 MB file → polite "too large" thread reply, no crash.
-- Post an unsupported file (`.zip`) → silently ignored or polite skip, no crash.
-- Ask about an empty/nonexistent channel → graceful "nothing found" answer.
-- ⚠️ reaction path: temporarily set `GEMINI_API_KEY` to garbage, post an image →
-  ⚠️ + apology in thread, app stays up. **Restore the key after.**
-- [ ] Large file  [ ] Unknown type  [ ] Empty channel  [ ] ⚠️ path, no crash
+Type: `What did the team decide about pricing? Explain it simply and remind me in 2 minutes.`
 
-## 10. Deployed-instance checks (after Phase F2)
+- [x] Status indicator cycles ("is searching messages…" etc.)
+- [x] Terminal shows chained `[agent] tool=search_messages` → `simplify_text`
+  ```
+  → `schedule_reminder`
+  ```
+- [x] Answer quotes the real $29/$99 seed message, flat in the DM
+- [x] ~2 min later: reminder DM arrives
 
-- Stop the local app entirely. Repeat tests 1, 2, 5 against the deployed host.
-- Leave it 24 h → repeat test 1 (proves reconnect/uptime).
-- Restart the dyno/service from the host dashboard → test 6 persistence note:
-  if the host has an ephemeral disk, state resets on redeploy — acceptable,
-  but confirm the app boots clean with no `state.json`.
-- [ ] Works with laptop off  [ ] Up after 24 h  [ ] Clean boot without state file
 
-## 11. Submission mechanics (not code, still pass/fail)
 
-- [ ] `slackhack@salesforce.com` and `testing@devpost.com` show as **Members**
-      in the workspace member list (org-level placeholder users deactivated first)
-- [ ] Sandbox seeded: 2–3 channels with realistic messages, images, a voice note,
-      a long thread; bot invited to all of them
-- [ ] Video is public — plays in an **incognito** window, uploaded ≥24 h early
-- [ ] Architecture diagram exported as an image and uploaded in the Devpost
-      **file-upload field** (not the carousel)
-- [ ] Devpost form: track = Agent for Good, impact paragraph, sandbox URL,
-      first paragraph answers what/who/why
-- [ ] Submitted by **July 11** (deadline July 13, 5:00 PM PT = July 14, 5:30 AM IST)
+## 6. Context awareness (the agent_view bonus)
+
+Open `#sahaay-test` (click into it), then WITHOUT naming a channel go to the
+Sahaay DM and ask: `catch me up on this channel`.
+
+- [x] Answer is scoped to #sahaay-test (the app_context_changed hint worked)
+
+
+
+## 7. Persistence across restart
+
+1. DM: `Call me Hiren, keep answers brief.` → acknowledged
+2. DM: `remind me in 3 minutes to stretch` → scheduled
+3. **Ctrl+C the app, restart** `npm run dev` (within ~1 min)
+
+- [x] Next answer uses "Hiren" and is visibly brief
+- [x] The stretch reminder still fires on time
+- [x] `data/state.json` contains the profile + counters
+
+
+
+## 8. RTS live verification (required-tech evidence)
+
+DM a question that forces a SEARCH (not a digest — "catch me up"/"discussing
+lately" routes to the catch_me_up tool, which never calls RTS):
+`Search for what the team said about the payment flow blockers.`
+
+- [x] Terminal shows `[RTS] query=... results=N` with **N > 0**
+  ```
+  (keyword mode) — screenshot these lines for the submission
+  ```
+- [x] If 0 results + fallback fired, ping Claude with the log lines
+
+
+
+## 9. Failure paths (nothing may crash)
+
+- [x] BIG-1 (>20 MB) → polite "too large" thread reply
+- [x] ZIP-1 → ignored quietly (log: "ignoring unsupported type")
+- [x] DM about a nonexistent channel: `what happened in #does-not-exist?` →
+  ```
+  graceful answer, no crash
+  ```
+- [x] Set `GEMINI_API_KEY=broken` in .env, restart, post IMG-2 → ⚠️ reaction +
+  ```
+  apology in thread, app stays up. **RESTORE THE KEY, restart.**
+  ```
+
+
+
+## 10. Deployed instance (repeat after VM deploy)
+
+- [ ] Stop the local app completely; repeat tests 1, 2, 5 against the VM
+- [ ] `pm2 restart sahaay` on the VM → test 7 persistence still works
+- [ ] 24 h later: `ping` still answers (uptime + reconnect proven)
+
+
+
+## 11. Judge simulation (final gate before submitting)
+
+Sign out / use a second browser profile as another sandbox member:
+
+- [ ] Open Sahaay fresh: prompts show, About tab reads well, icon is real
+- [ ] Post an image in a seeded channel → alt-text arrives
+- [ ] Ask the compound command → works for a non-Hiren user too

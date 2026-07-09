@@ -48,7 +48,15 @@ registerFileShared(app);
 registerMentions(app, getBotUserId);
 
 // Swallow message events we don't explicitly handle so Bolt doesn't warn.
-app.event("message", async () => {});
+// (Also debug-log DM traffic while stabilizing the agent_view surface.)
+app.event("message", async ({ event }) => {
+  const e = event as any;
+  if (e.channel_type === "im") {
+    console.log(
+      `[debug] im message: subtype=${e.subtype} bot_id=${e.bot_id} user=${e.user} thread_ts=${e.thread_ts} text="${(e.text ?? "").slice(0, 60)}"`
+    );
+  }
+});
 
 /**
  * Proactive daily digest scheduler (opt-in). Set SAHAAY_DIGEST_USERS to a

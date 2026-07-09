@@ -37,14 +37,16 @@ const SUGGESTED_PROMPTS = [
 const lastViewedChannel = new Map<string, string>();
 
 export function registerAgentSurface(app: App): void {
-  // Refresh prompts at most once per user per process boot.
-  const prompted = new Set<string>();
+  // Re-set prompts on every fresh open (Slack clears them once used), but
+  // throttle to once per user per minute — the event can fire on tab switches.
+  const lastPrompted = new Map<string, number>();
 
   app.event("app_home_opened", async ({ event, client }) => {
     const e = event as any;
     if (e.tab !== "messages" || !e.user) return;
-    if (prompted.has(e.user)) return;
-    prompted.add(e.user);
+    const last = lastPrompted.get(e.user) ?? 0;
+    if (Date.now() - last < 60_000) return;
+    lastPrompted.set(e.user, Date.now());
     try {
       await (client.assistant.threads.setSuggestedPrompts as any)({
         channel_id: e.channel,
@@ -59,14 +61,19 @@ export function registerAgentSurface(app: App): void {
 
   app.event("app_context_changed" as any, async ({ event, body }) => {
     const e = event as any;
+    console.log(`[agentSurface] app_context_changed: ${JSON.stringify(e).slice(0, 300)}`);
     const user: string | undefined = e.user ?? (body as any)?.authorizations?.[0]?.user_id;
     if (!user) return;
     const entities: any[] = e.context?.entities ?? [];
     const channel = entities.find(
       (ent) => typeof ent?.type === "string" && ent.type.endsWith("channel_id")
     )?.value;
-    if (channel) lastViewedChannel.set(user, channel);
-    else lastViewedChannel.delete(user);
+    // Keep the last non-empty context: Slack sends {} when nothing relevant is
+    // open, which would wipe the hint moments before the user's message lands.
+    if (channel) {
+      lastViewedChannel.set(user, channel);
+      console.log(`[agentSurface] context hint for ${user}: channel ${channel}`);
+    }
   });
 
   app.message(async ({ message, client, say }) => {
@@ -77,9 +84,13 @@ export function registerAgentSurface(app: App): void {
     const text = (m.text ?? "").trim();
     if (!text) return;
 
-    const threadTs: string = m.thread_ts ?? m.ts;
+    // The agent DM is a flat conversation: reply at the root unless the user
+    // is already inside a thread (threaded replies hide behind a "1 reply"
+    // link the user never sees).
+    const replyThread: string | undefined = m.thread_ts;
     const reply = (payload: { text: string; blocks?: any[] }) =>
-      say({ ...payload, thread_ts: threadTs });
+      say(replyThread ? { ...payload, thread_ts: replyThread } : payload);
+    const statusThread: string = m.thread_ts ?? m.ts;
 
     // Smoke test.
     if (text.toLowerCase() === "ping") {
@@ -91,7 +102,7 @@ export function registerAgentSurface(app: App): void {
       try {
         await (client.assistant.threads.setStatus as any)({
           channel_id: m.channel,
-          thread_ts: threadTs,
+          thread_ts: statusThread,
           status,
         });
       } catch (err) {
@@ -106,20 +117,48 @@ export function registerAgentSurface(app: App): void {
       // delivered on live message events when available.
       const actionToken: string | undefined =
         m.action_token ?? m.assistant_thread?.action_token;
+      console.log(
+        `[agentSurface] msg from ${m.user}: action_token=${actionToken ? "yes" : "NO"} ` +
+          `context_channel=${lastViewedChannel.get(m.user) ?? "none"} keys=${Object.keys(m).join(",")}`
+      );
 
-      const answer = await runAgent(text, {
+      // Tell the model what the user is looking at so "this channel" resolves.
+      // Prefer the app_context Slack embeds on the message itself (freshest),
+      // then fall back to the last app_context_changed event.
+      const msgEntities: any[] = m.app_context?.entities ?? [];
+      const msgChannel = msgEntities.find(
+        (ent: any) => typeof ent?.type === "string" && ent.type.endsWith("channel_id")
+      )?.value;
+      const hintChannel = msgChannel ?? lastViewedChannel.get(m.user);
+      let agentInput = text;
+      if (hintChannel) {
+        let hintName = hintChannel;
+        try {
+          const info = await client.conversations.info({ channel: hintChannel });
+          if (info.channel?.name) hintName = `#${info.channel.name}`;
+        } catch {
+          /* fall back to the raw ID */
+        }
+        agentInput = `${text}\n\n[Context: the user currently has ${hintName} open in Slack. If they say "this channel" or don't name one, they mean ${hintName}.]`;
+      }
+
+      const answer = await runAgent(agentInput, {
         client: client as any,
         userId: m.user,
-        channelId: lastViewedChannel.get(m.user),
+        channelId: hintChannel,
         actionToken,
-        threadKey: `${m.channel}:${threadTs}`,
+        // Root-level DM chat shares one conversation memory; threads get their own.
+        threadKey: `${m.channel}:${m.thread_ts ?? "root"}`,
         setStatus,
       });
 
       await reply({ text: answer, blocks: narrationBlock(answer) });
+      console.log(`[agentSurface] answered ${m.user} (${answer.length} chars)`);
     } catch (err) {
       console.error(`[agentSurface] ${(err as Error).message}`);
       await reply({ text: "Sorry — I ran into a problem with that. Please try again." });
+    } finally {
+      // Flat replies don't land in the status thread, so clear it explicitly.
       await setStatus("");
     }
   });
