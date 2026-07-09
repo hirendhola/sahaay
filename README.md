@@ -43,7 +43,7 @@ flowchart TD
 - **Runtime:** Node 22+ / TypeScript (tsx)
 - **Slack:** `@slack/bolt` v4, Socket Mode
 - **AI:** Gemini (`gemini-3.5-flash`, fallback `gemini-3.1-flash-lite`) via `@google/genai` — one model for vision, audio, and text
-- **Queue:** in-process `p-queue` (concurrency 2). No database, no Redis — state is in-memory only.
+- **Queue:** in-process `p-queue` (concurrency 2). No database, no Redis — durable state (reminders, user profiles, channel counters) lives in a single JSON file, `data/state.json`.
 
 ## Setup
 

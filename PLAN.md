@@ -239,6 +239,43 @@ see it working live.
 
 
 
+## FINAL WEEK CHECKLIST (updated July 9 from official announcements)
+
+**HARD DEADLINE: July 13, 2026, 5:00 PM PT = July 14, 5:30 AM IST.** Not July 14 PT.
+Submit by **July 11** — early submissions get a Devpost pre-review that flags
+eligibility problems while there's still time to fix them.
+
+Non-negotiable submission mechanics (from organizer posts, in priority order):
+
+1. **Judge access to the sandbox** — invite `slackhack@salesforce.com` AND
+   `testing@devpost.com` as **Member (not Guest)**. Sandboxes cap at **8 users**
+   and ship with 7 placeholder users; deactivate placeholders at the
+   **Organization level** (org name top-left → Tools & settings → Organization
+   settings → People → Members → deactivate demo users), NOT workspace-level
+   remove. Confirm both emails appear in the member list before submitting.
+2. **Architecture diagram is a required upload** — a real visual image file
+   uploaded via the Devpost file-upload field (NOT the image carousel, NOT the
+   mermaid block in README). Export the README mermaid (extended with the agent
+   loop, RTS, scheduler, state.json) via Excalidraw/draw.io/mermaid.live → PNG.
+   It must show: Slack surfaces → Bolt app → agent loop → tools → Gemini + RTS →
+   Block Kit replies, plus scheduler/state.json.
+3. **Video**: <3 min, judges may stop at 3:00 — demo in the first 60 seconds,
+   problem hook in the first 15. Upload to YouTube **≥24h before deadline**
+   (processing delays are real), verify it plays in an incognito window.
+4. **Text description**: first paragraph must answer *what it does, who it's
+   for, why it matters*. Write it in Hiren's own voice — judges explicitly
+   flag AI-boilerplate descriptions. Be specific about impact ("every image
+   described in <15s, zero effort from the poster" beats "helps disabled users").
+5. **Name**: "Sahaay" is good — human, memorable. Say in the description that
+   it's Hindi for "help/support"; that's a memorable detail judges keep.
+6. **Sandbox seeding**: 2–3 channels with realistic content (topics, images,
+   voice notes, a long thread) so judges who poke around see it working live.
+   Bot must be invited to those channels; app must be running 24/7 (Phase F2).
+
+Judging: July 14 – Aug 6. The deployed app must stay up the whole window.
+
+---
+
 ## EXECUTION ORDER & BUDGET
 
 
